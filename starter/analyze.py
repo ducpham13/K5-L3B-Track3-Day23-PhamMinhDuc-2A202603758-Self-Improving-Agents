@@ -1,3 +1,5 @@
+import json
+from collections import defaultdict
 from dataclasses import dataclass
 
 
@@ -15,27 +17,58 @@ class Cluster:
 
 
 def load_dev_trace(path: str) -> list[dict]:
-    """Đọc tệp UTF-8 JSONL tại path, trả danh sách object theo thứ tự tệp.
-
-    Bỏ dòng trắng, tệp rỗng cho danh sách rỗng. Một dòng thiếu split hoặc
-    có split khác dev làm hỏng cả lượt đọc và gây SplitError. Tệp thiếu gây
-    OSError, JSON lỗi gây ValueError. Ví dụ 2 dòng dev và 1 dòng trắng cho 2 row.
-
-    Xem docs/GUIDE.md § CP1, docs/CONTRACTS.md § Tác vụ và trace.
-    """
-    raise NotImplementedError("TODO T1: load_dev_trace")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    rows = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if "split" not in row or row["split"] != "dev":
+            raise SplitError("Trace chứa split khác dev")
+        rows.append(row)
+    return rows
 
 
 def cluster_failures(rows: list[dict], min_size: int = 3) -> list[Cluster]:
-    """Nhận trace dev và kích thước cụm tối thiểu, trả các Cluster tất định.
+    if min_size < 1:
+        raise ValueError("min_size phải >= 1")
+    for row in rows:
+        if row.get("split") != "dev":
+            raise SplitError("Trace chứa split khác dev")
 
-    Cụm dùng khóa family:tag đầu tiên, chỉ gồm tác vụ trượt, tính task_id
-    duy nhất. Evidence lưu tối thiểu 2 event test_result thật dưới dạng
-    {task_id, split, event}. hypothesis ban đầu rỗng. Loại cụm nhỏ hoặc
-    thiếu evidence. Từ chối split khác dev bằng SplitError và min_size < 1
-    bằng ValueError. Ví dụ 3 tác vụ cùng họ và tag đủ evidence tạo 1 cụm
-    với min_size=3, còn 2 tác vụ tạo 0 cụm.
+    groups = defaultdict(lambda: {"task_ids": set(), "evidence": []})
+    for row in rows:
+        if row.get("passed"):
+            continue
+        tags = row.get("failed_tags", [])
+        family = row.get("family", "")
+        if not tags:
+            continue
+        tag = tags[0]
+        key = f"{family}:{tag}"
+        task_id = row["task_id"]
+        groups[key]["task_ids"].add(task_id)
+        for event in row.get("events", []):
+            if event.get("type") == "test_result":
+                groups[key]["evidence"].append({
+                    "task_id": task_id,
+                    "split": "dev",
+                    "event": {
+                        k: v for k, v in event.items()
+                        if k in ("suite", "passed", "attempt", "failed_tags", "type")
+                    },
+                })
 
-    Xem docs/GUIDE.md § CP1, docs/CONTRACTS.md § Hàm học viên.
-    """
-    raise NotImplementedError("TODO T1: cluster_failures")
+    clusters = []
+    for key in sorted(groups.keys()):
+        g = groups[key]
+        task_ids = sorted(g["task_ids"])
+        evidence = g["evidence"]
+        if len(task_ids) >= min_size and len(evidence) >= 2:
+            clusters.append(Cluster(
+                key=key,
+                task_ids=task_ids,
+                evidence=evidence,
+            ))
+    return clusters
