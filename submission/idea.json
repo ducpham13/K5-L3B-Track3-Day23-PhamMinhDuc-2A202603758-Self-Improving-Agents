@@ -1,8 +1,8 @@
 {
-  "target_cluster": "_(điền)_",
-  "hypothesis": "_(điền)_",
-  "lesson": "_(điền)_",
-  "evidence_task_ids": [],
-  "predicted_delta_pp": null,
-  "predicted_token_change_pct": null
+  "target_cluster": "chunk:edge_empty",
+  "hypothesis": "Agent không giữ partial batch cuối và không reject empty input hoặc nonpositive size khi sửa hàm chunk.",
+  "lesson": "Chunk: keep partial batch, reject invalid size. Moving average: reject invalid window, including empty.",
+  "evidence_task_ids": ["dev-chunk-50ce085b3a", "dev-chunk-5a0b7d48d0"],
+  "predicted_delta_pp": 15,
+  "predicted_token_change_pct": 8
 }
